@@ -16,6 +16,7 @@ class _BiometricScreenState extends State<BiometricScreen> {
   CameraController? _controller;
   bool _isInitialized = false;
   bool _isProcessing = false;
+  bool _faceDetected = false;
   bool _blinkDetected = false;
   bool _smileDetected = false;
   bool _verificationComplete = false;
@@ -38,8 +39,17 @@ class _BiometricScreenState extends State<BiometricScreen> {
         return;
       }
       
+      // Find front camera, fallback to first available
+      CameraDescription selectedCamera = cameras.first;
+      for (final camera in cameras) {
+        if (camera.lensDirection == CameraLensDirection.front) {
+          selectedCamera = camera;
+          break;
+        }
+      }
+      
       _controller = CameraController(
-        cameras.first,
+        selectedCamera,
         ResolutionPreset.medium,
         enableAudio: false,
       );
@@ -67,15 +77,28 @@ class _BiometricScreenState extends State<BiometricScreen> {
         
         if (mounted) {
           setState(() {
-            if (results['blink_detected'] == true && !_blinkDetected) {
+            // Update face detection status
+            if (results['face_in_frame'] == true && !_faceDetected) {
+              _faceDetected = true;
+              _instruction = 'Face detected! Please blink naturally';
+            }
+            
+            // Handle blink detection
+            if (results['blink_detected'] == true && _faceDetected && !_blinkDetected) {
               _blinkDetected = true;
               _instruction = 'Great! Now smile for the camera';
             }
             
-            if (results['smile_detected'] == true && _blinkDetected && !_smileDetected) {
+            // Handle smile detection (only after blink is completed)
+            if (results['smile_detected'] == true && _faceDetected && _blinkDetected && !_smileDetected) {
               _smileDetected = true;
               _instruction = 'Perfect! Verifying identity...';
               _completeVerification();
+            }
+            
+            // Provide guidance if face not detected
+            if (results['face_in_frame'] != true && !_faceDetected) {
+              _instruction = 'Please position your face in the oval frame';
             }
           });
         }
@@ -295,9 +318,9 @@ class _BiometricScreenState extends State<BiometricScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                   children: [
+                                    _buildCheckItem('Face', _faceDetected),
                                     _buildCheckItem('Blink', _blinkDetected),
                                     _buildCheckItem('Smile', _smileDetected),
-                                    _buildCheckItem('Verify', _verificationComplete),
                                   ],
                                 ),
                               ],

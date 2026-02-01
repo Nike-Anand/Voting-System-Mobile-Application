@@ -1,4 +1,4 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase/supabase.dart';
 import 'blockchain_service.dart';
 import 'dart:typed_data';
 
@@ -6,13 +6,11 @@ class SupabaseService {
   static const String supabaseUrl = 'https://vvyuhplekvizscvovral.supabase.co';
   static const String supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ2eXVocGxla3ZpenNjdm92cmFsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkyNzQwNzEsImV4cCI6MjA4NDg1MDA3MX0.BugWw5SlEICo2UXDe-pBuvoLJbLSaUJjzKr4tilTnSc';
   
-  static SupabaseClient get client => Supabase.instance.client;
+  static late SupabaseClient _client;
+  static SupabaseClient get client => _client;
   
   static Future<void> initialize() async {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      anonKey: supabaseKey,
-    );
+    _client = SupabaseClient(supabaseUrl, supabaseKey);
   }
 
   // Get all election data (replaces /api/get-db)

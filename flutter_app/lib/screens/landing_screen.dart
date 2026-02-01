@@ -174,20 +174,22 @@ class _LandingScreenState extends State<LandingScreen> {
           );
         }
 
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Card(
-              elevation: 20,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(32),
-              ),
-              child: Container(
-                width: double.infinity,
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+        return SingleChildScrollView(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Card(
+                elevation: 20,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(32),
+                ),
+                child: Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                     // Card Header
                     Container(
                       padding: const EdgeInsets.all(32),
@@ -384,6 +386,7 @@ class _LandingScreenState extends State<LandingScreen> {
                     ),
                   ],
                 ),
+              ),
               ),
             ),
           ),
