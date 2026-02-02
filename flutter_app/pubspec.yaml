@@ -11,18 +11,20 @@ dependencies:
     sdk: flutter
   
   # Supabase Direct Connection
-  supabase: ^1.11.11
+  supabase: ^2.1.1
   
   # State Management
-  provider: ^6.0.5
+  provider: ^6.1.2
   
   # UI Components
   cupertino_icons: ^1.0.5
   google_fonts: ^4.0.4
   
   # Camera
-  camera: ^0.10.5
+  camera: ^0.11.0+1
   image: ^4.0.17
+  livelyness_detection: ^0.0.1+5
+  carousel_slider: ^5.0.0
   
   # File Operations
   path_provider: ^2.0.15
@@ -32,7 +34,7 @@ dependencies:
   crypto: ^3.0.3
   
   # HTTP
-  http: ^0.13.6
+  http: ^1.1.0
   
   # Permissions
   permission_handler: ^11.3.0

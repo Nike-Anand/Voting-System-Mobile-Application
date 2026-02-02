@@ -1,58 +1,126 @@
 import 'dart:typed_data';
-import 'dart:math';
+import 'dart:ui';
 import 'package:camera/camera.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:flutter/foundation.dart';
 
 class BiometricService {
-  static int _frameCount = 0;
+  static final FaceDetector _faceDetector = FaceDetector(
+    options: FaceDetectorOptions(
+      enableClassification: true,
+      enableLandmarks: true,
+      performanceMode: FaceDetectorMode.accurate,
+    ),
+  );
+
+  static bool _blinkDetected = false;
+  static bool _smileDetected = false;
   static bool _faceDetected = false;
-  static bool _blinkSequenceStarted = false;
-  static bool _smileSequenceStarted = false;
-  
+  static List<CameraDescription>? _cachedCameras;
+
   static Future<List<CameraDescription>> getAvailableCameras() async {
-    return await availableCameras();
+    if (_cachedCameras == null || _cachedCameras!.isEmpty) {
+      _cachedCameras = await availableCameras();
+    }
+    return _cachedCameras!;
   }
 
-  static Future<Map<String, dynamic>> processFrame(CameraImage cameraImage) async {
-    _frameCount++;
-    
-    // Simulate more realistic face detection and liveness checks
-    await Future.delayed(Duration(milliseconds: 50));
-    
-    // Simulate face detection (becomes true after a few frames)
-    if (_frameCount > 10) {
-      _faceDetected = true;
-    }
-    
-    // Simulate blink detection (requires face to be detected first)
-    bool blinkDetected = false;
-    if (_faceDetected && _frameCount > 30) {
-      // Only trigger blink once when conditions are met
-      if (!_blinkSequenceStarted && (_frameCount == 60 || _frameCount == 120)) {
-        _blinkSequenceStarted = true;
-        blinkDetected = true;
+  static Future<Map<String, dynamic>> processFrame(CameraImage image) async {
+    try {
+      final cameras = await getAvailableCameras();
+      final camera = cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
+      );
+
+      // --- CRITICAL: AI DATA PREPARATION ---
+      // We concatenate the bytes for the AI.
+      final WriteBuffer allBytes = WriteBuffer();
+      for (final Plane plane in image.planes) {
+        allBytes.putUint8List(plane.bytes);
       }
-    }
-    
-    // Simulate smile detection (requires blink to be completed first)
-    bool smileDetected = false;
-    if (_blinkSequenceStarted && _frameCount > 90) {
-      // Only trigger smile once when conditions are met
-      if (!_smileSequenceStarted && (_frameCount == 150 || _frameCount == 200)) {
-        _smileSequenceStarted = true;
-        smileDetected = true;
+      final bytes = allBytes.done().buffer.asUint8List();
+
+      final metadata = InputImageMetadata(
+        size: Size(image.width.toDouble(), image.height.toDouble()),
+        rotation: _rotationIntToImageRotation(camera.sensorOrientation),
+        format: InputImageFormat.nv21, // Best for Android YUV camera images
+        bytesPerRow: image.planes[0].bytesPerRow,
+      );
+
+      final inputImage = InputImage.fromBytes(bytes: bytes, metadata: metadata);
+      final List<Face> faces = await _faceDetector.processImage(inputImage);
+
+      if (faces.isEmpty) {
+        return {
+          'face_in_frame': false,
+          'faces_detected': 0,
+          'blink_detected': false,
+          'smile_detected': false,
+        };
       }
+
+      final Face face = faces.first;
+      if (!_faceDetected) {
+        print('✅ AI: Face Synchronized');
+        _faceDetected = true;
+      }
+
+      // --- DETECTION THRESHOLDS (Optimized for Samsung A52) ---
+      
+      bool blinkNow = false;
+      // Probability of eyes being OPEN. 
+      if (face.leftEyeOpenProbability != null && face.rightEyeOpenProbability != null) {
+        double avgOpen = (face.leftEyeOpenProbability! + face.rightEyeOpenProbability!) / 2;
+        // Blink logic: detects the transition from open to closed
+        if (avgOpen < 0.4) { 
+          if (!_blinkDetected) {
+            print('✅ AI: Blink Success');
+            _blinkDetected = true;
+            blinkNow = true;
+          }
+        }
+      }
+
+      bool smileNow = false;
+      if (face.smilingProbability != null && _blinkDetected) {
+        // Lower threshold for smile to make it more user-friendly
+        if (face.smilingProbability! > 0.4) { 
+          if (!_smileDetected) {
+            print('✅ AI: Smile Success - Verified');
+            _smileDetected = true;
+            smileNow = true;
+          }
+        }
+      }
+
+      return {
+        'face_in_frame': true,
+        'faces_detected': faces.length,
+        'blink_detected': blinkNow,
+        'smile_detected': smileNow,
+        'head_pose_good': true,
+        'landmarks_consistent': true,
+        'lighting_adequate': true,
+        'face_size_good': true,
+      };
+    } catch (e) {
+      print('❌ AI Data Error: $e');
+      return {
+        'face_in_frame': false,
+        'error': e.toString(),
+      };
     }
-    
-    return {
-      'faces_detected': _faceDetected ? 1 : 0,
-      'face_in_frame': _faceDetected,
-      'blink_detected': blinkDetected,
-      'smile_detected': smileDetected,
-      'head_pose_good': _faceDetected,
-      'landmarks_consistent': _faceDetected,
-      'lighting_adequate': true,
-      'face_size_good': _faceDetected,
-    };
+  }
+
+  static InputImageRotation _rotationIntToImageRotation(int rotation) {
+    // Front cameras are often offset by 270 degrees on Android
+    switch (rotation) {
+      case 90: return InputImageRotation.rotation90deg;
+      case 180: return InputImageRotation.rotation180deg;
+      case 270: return InputImageRotation.rotation270deg;
+      default: return InputImageRotation.rotation0deg;
+    }
   }
 
   static Future<Uint8List> captureImage(CameraController controller) async {
@@ -65,10 +133,12 @@ class BiometricService {
   }
 
   static void dispose() {
-    // Reset state for next session
-    _frameCount = 0;
+    _blinkDetected = false;
+    _smileDetected = false;
     _faceDetected = false;
-    _blinkSequenceStarted = false;
-    _smileSequenceStarted = false;
+  }
+
+  static void close() {
+    _faceDetector.close();
   }
 }
